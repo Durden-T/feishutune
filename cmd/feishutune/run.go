@@ -35,7 +35,7 @@ type Liker interface {
 }
 
 // source pairs a now-playing reader with the liked lookup for that same player,
-// so the ♡ uses each player's own favorites. update and previewLine try sources
+// so the ✦ uses each player's own favorites. update and previewLine try sources
 // in order and take the first that is actually playing.
 type source struct {
 	player Player
@@ -93,7 +93,7 @@ func update(ctx context.Context, policy bio.Policy, sources []source, idleR Idle
 }
 
 // previewLine renders the signature for right now without writing it anywhere: a
-// playing track shows its now-playing line (with a ♡ when liked), anything else
+// playing track shows its now-playing line (with a ✦ when liked), anything else
 // the idle status. A player, liked, or idle read error is reported to warnw and
 // tolerated the same way update tolerates it.
 func previewLine(ctx context.Context, policy bio.Policy, sources []source, idleR IdleReader, now time.Time, warnw io.Writer) string {
@@ -103,7 +103,7 @@ func previewLine(ctx context.Context, policy bio.Policy, sources []source, idleR
 
 // nowPlayingTrack returns the first playing track across the sources, in order,
 // with its liked status filled in from that source's own lookup — so Spotify and
-// QQ Music each contribute their own ♡. A player read error is surfaced to warnw
+// QQ Music each contribute their own ✦. A player read error is surfaced to warnw
 // and that source is skipped (treated as "nothing playing"); a liked-lookup error
 // is surfaced and treated as "not liked". Nothing playing anywhere yields the
 // zero Track, which Compose renders as the idle status.

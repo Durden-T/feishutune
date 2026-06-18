@@ -8,7 +8,7 @@
 //
 // Like the Spotify liked lookup, every step is best-effort from the caller's
 // side: any error is treated as "not liked", so a locked or missing database
-// drops the ♡ rather than failing the bio.
+// drops the ✦ rather than failing the bio.
 package qqmusicliked
 
 import (
@@ -52,7 +52,7 @@ func New() *Client { return &Client{dbPath: defaultDBPath()} }
 // Liked reports whether the now-playing track is in the user's QQ Music
 // favorites, matched by name+artist. It returns false without error when lookups
 // are disabled (no database path), the track has no name, or the database file
-// is absent — none of which is a failure, just no ♡.
+// is absent — none of which is a failure, just no ✦.
 func (c *Client) Liked(ctx context.Context, track bio.Track) (bool, error) {
 	if c.dbPath == "" || track.Name == "" {
 		return false, nil

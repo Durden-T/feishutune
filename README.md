@@ -10,11 +10,11 @@ Keep your Feishu personal signature in sync with whatever is playing in your
 **local music app** — **Spotify** or **QQ Music (QQ音乐)**, auto-detected — on macOS.
 
 ```text
-♫ Clair de Lune ♡ · Debussy  2:11 ━━━━●───── 5:08
+♫ Clair de Lune ✦ · Debussy  2:11 ━━━━●───── 5:08
 ```
 
 When a track is playing and you're at your Mac, your signature becomes that
-now-playing line: the song, a ♡ if it's one of your liked tracks, and a live
+now-playing line: the song, a ✦ if it's one of your liked tracks, and a live
 progress scrubber flanked by the elapsed and total time. Otherwise it falls
 back to a one-word status — `online` (at the Mac), `away` (stepped away past
 the idle threshold), or `weekend` (idle on a weekend).
@@ -36,14 +36,14 @@ the change-detection means almost all of those ticks are cheap no-ops.
 - **Feishu** is updated with a cookie-authenticated `PUT` to the same web
   endpoint the browser client uses — an unofficial API, so a Feishu-side change
   could break it.
-- The **♡** on liked tracks is optional. For Spotify it's read from Spotify's
+- The **✦** on liked tracks is optional. For Spotify it's read from Spotify's
   internal web GraphQL using your `sp_dc` cookie; for QQ Music it's read from the
   app's local favorites library (no login needed), matched by song name + artist.
-  Without either, the tool runs unchanged, just without the heart.
+  Without either, the tool runs unchanged, just without the sparkle.
 
 The tool is error-tolerant by design: a player read error shows the idle status
 instead of failing, an idle read error assumes you're present, a liked-status
-error just drops the ♡, and a failed Feishu write is retried naturally on the
+error just drops the ✦, and a failed Feishu write is retried naturally on the
 next tick.
 
 ## Requirements
@@ -80,7 +80,7 @@ pbpaste | feishutune login
 The cookie is valid for ~350 days and is stored at `~/.feishutune/session`. You
 can also pass it via the `FEISHU_SESSION` environment variable.
 
-### 2. (Optional) Enable the ♡ on liked tracks
+### 2. (Optional) Enable the ✦ on liked tracks
 
 **Spotify:** grab the `sp_dc` cookie from a logged-in `open.spotify.com` browser
 session (it's HttpOnly — read it from devtools), then:
@@ -91,7 +91,7 @@ pbpaste | feishutune spotify-login
 
 Valid for ~1 year, stored at `~/.feishutune/sp_dc`. Or set `SPOTIFY_SP_DC`.
 
-**QQ Music:** nothing to set up — the ♡ is read straight from the app's local
+**QQ Music:** nothing to set up — the ✦ is read straight from the app's local
 favorites (我喜欢), matched by song name + artist. Just be logged into the QQ
 Music app so your favorites are synced locally. (Because it matches on text
 rather than a stable ID, it's best-effort and could miss tracks that share a
@@ -128,7 +128,7 @@ feishutune uninstall
 | `resume`        | Resume now-playing updates                                     |
 | `status`        | Print whether paused and the last signature written           |
 | `login`         | Store the Feishu session cookie (from stdin)                  |
-| `spotify-login` | Store the Spotify `sp_dc` cookie for the Spotify ♡ (from stdin) |
+| `spotify-login` | Store the Spotify `sp_dc` cookie for the Spotify ✦ (from stdin) |
 | `install`       | Install a launchd agent that runs `update` on an interval     |
 | `uninstall`     | Remove the launchd agent                                       |
 | `version`       | Print the version                                              |
@@ -170,14 +170,14 @@ run reports it as blocked.
 Everything lives under `~/.feishutune/`:
 
 - `session` — the Feishu session cookie
-- `sp_dc` — the Spotify cookie for the Spotify ♡ (if set)
+- `sp_dc` — the Spotify cookie for the Spotify ✦ (if set)
 - `config.json` — optional config overrides
 - `state.json` — last signature written and the paused flag
 - `spotify-cache.json` — cached Spotify tokens and per-track liked results
 - `agent.log` — stdout and stderr from the scheduled launchd runs (for debugging)
 
 (QQ Music needs no files here — its now-playing comes from `media-control` and
-its ♡ is read directly from the QQ Music app's own library.)
+its ✦ is read directly from the QQ Music app's own library.)
 
 Your cookies are stored as plaintext (not in the macOS Keychain), but the files
 are owner-only — the directory is `0700` and each file is `0600`.
@@ -199,9 +199,9 @@ are owner-only — the directory is `0700` and each file is `0600`.
   | grep feishutune` confirms it's loaded.
 - **Exit code 3 / "session expired".** The Feishu cookie lapsed (~350 days). Re-run
   `pbpaste | feishutune login`.
-- **No ♡ on Spotify tracks.** The `sp_dc` cookie is missing or expired (~1 year); the
+- **No ✦ on Spotify tracks.** The `sp_dc` cookie is missing or expired (~1 year); the
   log notes when to re-auth. Grab a fresh one and `pbpaste | feishutune spotify-login`.
-- **No ♡ on QQ Music tracks.** Stay logged into the QQ Music app so 我喜欢 syncs to the
+- **No ✦ on QQ Music tracks.** Stay logged into the QQ Music app so 我喜欢 syncs to the
   local library. Matching is by song name + artist, so an alternate version can be missed.
 - **QQ Music isn't detected.** Install `media-control` (`brew install media-control`); the
   agent looks on `/opt/homebrew/bin` (Apple silicon) and `/usr/local/bin` (Intel).

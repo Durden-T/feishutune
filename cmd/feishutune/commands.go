@@ -23,7 +23,7 @@ import (
 const maxSessionBytes = 1 << 16
 
 // musicSources returns the now-playing sources tried in order: Spotify first
-// (its liked ♡ needs the track URI that only the AppleScript adapter provides),
+// (its liked ✦ needs the track URI that only the AppleScript adapter provides),
 // then QQ Music via MediaRemote. nowPlayingTrack takes the first that is actually
 // playing, so whichever app you're listening to wins.
 func musicSources() []source {
@@ -165,9 +165,9 @@ func (c cli) login(args []string) error {
 }
 
 // spotifyLogin stores the Spotify `sp_dc` login cookie, read from stdin, enabling
-// the ♡ on liked Spotify now-playing tracks (QQ Music's ♡ needs no login — it
+// the ✦ on liked Spotify now-playing tracks (QQ Music's ✦ needs no login — it
 // reads the app's local library). It is optional: without it the tool runs
-// unchanged, just without the heart. The cookie lasts ~1 year.
+// unchanged, just without the sparkle. The cookie lasts ~1 year.
 func (c cli) spotifyLogin(args []string) error {
 	if err := c.noArgs("spotify-login", args); err != nil {
 		return err

@@ -9,7 +9,7 @@
 // from `sp_dc`; `sp_dc` itself lasts ~1 year and is re-pasted via `spotify-login`.
 //
 // Every step is best-effort from the caller's side: callers treat any error as
-// "not liked", so a hiccup or a rotated secret drops the ♡ rather than failing
+// "not liked", so a hiccup or a rotated secret drops the ✦ rather than failing
 // the bio. With no sp_dc configured the client is disabled and Liked is a no-op.
 package spotifyliked
 

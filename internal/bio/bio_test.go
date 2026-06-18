@@ -104,18 +104,18 @@ func TestNowPlaying(t *testing.T) {
 			t.Fatalf("nowPlaying() = %q, want %q", got, want)
 		}
 	})
-	t.Run("liked track carries the heart after the name", func(t *testing.T) {
+	t.Run("liked track carries the sparkle after the name", func(t *testing.T) {
 		got := nowPlaying(Track{
 			Playing: true, Name: "Dreamscape", Artist: "Frog Pond", Liked: true,
 			Position: 168 * time.Second, Duration: 464 * time.Second,
 		})
-		if want := `♫ Dreamscape ♡ · Frog Pond  2:48 ━━━●────── 7:44`; got != want {
+		if want := `♫ Dreamscape ✦ · Frog Pond  2:48 ━━━●────── 7:44`; got != want {
 			t.Fatalf("nowPlaying() = %q, want %q", got, want)
 		}
 	})
-	t.Run("liked with unknown length keeps the heart by the name", func(t *testing.T) {
+	t.Run("liked with unknown length keeps the sparkle by the name", func(t *testing.T) {
 		got := nowPlaying(Track{Playing: true, Name: "Song", Artist: "Art", Liked: true})
-		if want := `♫ Song ♡ · Art`; got != want {
+		if want := `♫ Song ✦ · Art`; got != want {
 			t.Fatalf("nowPlaying() = %q, want %q", got, want)
 		}
 	})

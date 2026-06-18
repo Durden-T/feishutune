@@ -46,7 +46,7 @@ type fakeLiker struct {
 
 func (f fakeLiker) Liked(context.Context, bio.Track) (bool, error) { return f.liked, f.err }
 
-// noLiked is the disabled liker used by tests that don't exercise the ♡: it
+// noLiked is the disabled liker used by tests that don't exercise the ✦: it
 // reports every track as not liked, like an unconfigured Spotify cookie.
 var noLiked = fakeLiker{}
 
@@ -99,21 +99,21 @@ func TestUpdatePublishesTrack(t *testing.T) {
 	}
 }
 
-// TestUpdateShowsHeartWhenLiked checks that a liked now-playing track carries the
-// ♡, and that a liked-lookup error degrades to no heart without failing the run.
-func TestUpdateShowsHeartWhenLiked(t *testing.T) {
-	t.Run("liked track shows the heart", func(t *testing.T) {
+// TestUpdateShowsSparkleWhenLiked checks that a liked now-playing track carries
+// the ✦, and that a liked-lookup error degrades to no sparkle without failing the run.
+func TestUpdateShowsSparkleWhenLiked(t *testing.T) {
+	t.Run("liked track shows the sparkle", func(t *testing.T) {
 		t.Setenv("HOME", t.TempDir())
 		pub := &fakePublisher{}
 		res, err := update(context.Background(), bio.Default(), srcs(fakePlayer{track: playingTrack()}, fakeLiker{liked: true}), atMac, pub, dayAt(time.Monday, 14), io.Discard)
 		if err != nil {
 			t.Fatalf("update: %v", err)
 		}
-		if !strings.Contains(res.Signature, "♡") {
-			t.Fatalf("signature = %q, want a ♡ for a liked track", res.Signature)
+		if !strings.Contains(res.Signature, "✦") {
+			t.Fatalf("signature = %q, want a ✦ for a liked track", res.Signature)
 		}
 	})
-	t.Run("lookup error degrades to no heart", func(t *testing.T) {
+	t.Run("lookup error degrades to no sparkle", func(t *testing.T) {
 		t.Setenv("HOME", t.TempDir())
 		var warn strings.Builder
 		pub := &fakePublisher{}
@@ -121,8 +121,8 @@ func TestUpdateShowsHeartWhenLiked(t *testing.T) {
 		if err != nil {
 			t.Fatalf("a liked-lookup error must not fail the update: %v", err)
 		}
-		if strings.Contains(res.Signature, "♡") {
-			t.Fatalf("signature = %q, want no ♡ when the lookup errors", res.Signature)
+		if strings.Contains(res.Signature, "✦") {
+			t.Fatalf("signature = %q, want no ✦ when the lookup errors", res.Signature)
 		}
 		if !strings.Contains(warn.String(), "token boom") {
 			t.Fatalf("warn = %q, want it to surface the liked error", warn.String())

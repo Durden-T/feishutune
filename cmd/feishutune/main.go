@@ -109,14 +109,14 @@ COMMANDS
   resume        Resume now-playing updates
   status        Print whether paused and the last signature written
   login         Store the Feishu session cookie, read from stdin
-  spotify-login Store the Spotify sp_dc cookie (optional; adds ♡ on liked Spotify tracks)
+  spotify-login Store the Spotify sp_dc cookie (optional; adds ✦ on liked Spotify tracks)
   install       Install a launchd agent that runs update on an interval
   uninstall     Remove the launchd agent
   version       Print the version
 
 EXAMPLES
   pbpaste | feishutune login         # save the Feishu session cookie from the clipboard
-  pbpaste | feishutune spotify-login # save the Spotify sp_dc cookie (enables ♡ on liked tracks)
+  pbpaste | feishutune spotify-login # save the Spotify sp_dc cookie (enables ✦ on liked tracks)
   feishutune install --interval 30s  # run update every 30s via launchd
   feishutune update --online afk      # one sync now, overriding the at-the-Mac status text
   feishutune preview                 # print what the signature looks like right now

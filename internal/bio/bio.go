@@ -38,7 +38,7 @@ type Track struct {
 	ID string
 	// Liked reports whether this track is in the user's Liked Songs. It is set
 	// by the orchestration (after an out-of-band lookup), not the player adapter;
-	// when true, the now-playing line carries a ♡.
+	// when true, the now-playing line carries a ✦.
 	Liked bool
 }
 
@@ -143,7 +143,7 @@ const (
 // nowPlaying renders the track as "♫ <name> · <artist>", converting any
 // Traditional Chinese in the metadata to Simplified so it matches the rest of
 // the signature and stripping Spotify's remaster/format noise from the title.
-// A liked track gets an outline ♡ right after the name, kept clear of the bar.
+// A liked track gets a ✦ sparkle right after the name, kept clear of the bar.
 // When the track length is known it appends a scrubber flanked by the elapsed
 // and total times. The album is intentionally not shown.
 func nowPlaying(t Track) string {
@@ -151,7 +151,7 @@ func nowPlaying(t Track) string {
 	name := cleanTitle(d.Read(t.Name))
 	artist := d.Read(t.Artist)
 	if t.Liked {
-		name += " ♡"
+		name += " ✦"
 	}
 	s := fmt.Sprintf("♫ %s · %s", name, artist)
 	if t.Duration > 0 {
