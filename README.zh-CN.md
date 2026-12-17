@@ -166,8 +166,8 @@ feishutune uninstall
 | ---------- | ---- |
 | `{merged}` | 你创建且当天合并的合并请求数量 |
 | `{opened}` | 你当天创建的合并请求数量 |
-| `{added}`  | 这些当天合并的请求新增的原始行数 |
-| `{deleted}` | 这些当天合并的请求删除的原始行数 |
+| `{added}`  | 你当天创建的合并请求（无论是否已合并）新增的原始行数 |
+| `{deleted}` | 这些合并请求删除的原始行数 |
 
 从 stdin 保存 GitLab 个人访问令牌，或设置 `GITLAB_TOKEN`。
 
@@ -182,7 +182,7 @@ glab config get token --host gitlab.example.com | feishutune gitlab-login
 
 ```json
 {
-  "online": "今日合并 {merged} 个 MR · +{added} −{deleted}",
+  "online": "今日新建 {opened} 个 MR · +{added} −{deleted}",
   "timezone": "Asia/Shanghai",
   "gitlab_url": "https://gitlab.example.com"
 }

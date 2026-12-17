@@ -182,8 +182,8 @@ files and lockfiles.
 | ----------- | ------- |
 | `{merged}`  | Merge requests you authored that were merged today |
 | `{opened}`  | Merge requests you opened today |
-| `{added}`   | Raw lines added by those merged requests |
-| `{deleted}` | Raw lines deleted by those merged requests |
+| `{added}`   | Raw lines added by the merge requests you opened today, merged or not |
+| `{deleted}` | Raw lines deleted by those same merge requests |
 
 Save a GitLab personal access token from stdin or set `GITLAB_TOKEN`.
 
@@ -198,7 +198,7 @@ Set `gitlab_url` to your instance’s base URL. For example, put this in
 
 ```json
 {
-  "online": "today {merged} MRs · +{added} −{deleted}",
+  "online": "today {opened} MRs · +{added} −{deleted}",
   "timezone": "Asia/Shanghai",
   "gitlab_url": "https://gitlab.example.com"
 }
