@@ -247,7 +247,9 @@ func TestIdleStats(t *testing.T) {
 		{"online", Moment{Now: dayAt(time.Monday, 14), Active: true, Stats: stats}, "today 21 MRs · +46107 −40401"},
 		{"offline", Moment{Now: dayAt(time.Monday, 14), Stats: stats}, "away · opened 26"},
 		{"weekend", Moment{Now: dayAt(time.Saturday, 14), Active: true, Stats: stats}, "weekend · 21/21"},
-		{"zero counts", Moment{Now: dayAt(time.Monday, 14), Active: true}, "today 0 MRs · +0 −0"},
+		{"all shown counts zero hides the text", Moment{Now: dayAt(time.Monday, 14), Active: true}, ""},
+		{"one nonzero count keeps the zeros", Moment{Now: dayAt(time.Monday, 14), Active: true, Stats: DayStats{Merged: 1}}, "today 1 MRs · +0 −0"},
+		{"only shown placeholders count", Moment{Now: dayAt(time.Monday, 14), Stats: DayStats{Merged: 21}}, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

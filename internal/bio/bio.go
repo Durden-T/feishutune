@@ -121,10 +121,10 @@ func (p Policy) UsesStats() bool {
 
 // ValidatePlaceholders rejects unknown placeholders in the idle texts.
 func (p Policy) ValidatePlaceholders() error {
-	known := (DayStats{}).replacer()
+	known := (DayStats{}).values()
 	for _, text := range [...]string{p.Online, p.Offline, p.Weekend} {
 		for _, name := range placeholder.FindAllString(text, -1) {
-			if known.Replace(name) == name {
+			if _, ok := known[name]; !ok {
 				return fmt.Errorf("unknown idle placeholder %q", name)
 			}
 		}
@@ -132,13 +132,8 @@ func (p Policy) ValidatePlaceholders() error {
 	return nil
 }
 
-func (s DayStats) replacer() *strings.Replacer {
-	return strings.NewReplacer(
-		"{merged}", strconv.Itoa(s.Merged),
-		"{opened}", strconv.Itoa(s.Opened),
-		"{added}", strconv.Itoa(s.Added),
-		"{deleted}", strconv.Itoa(s.Deleted),
-	)
+func (s DayStats) values() map[string]int {
+	return map[string]int{"{merged}": s.Merged, "{opened}": s.Opened, "{added}": s.Added, "{deleted}": s.Deleted}
 }
 
 // Blocked reports whether text contains any blacklisted substring (case-folded),
@@ -154,13 +149,20 @@ func (p Policy) Blocked(text string) bool {
 }
 
 // idle returns the status shown when no track is playing: weekend wins, then
-// Online while the Mac is active, else Offline.
+// Online while the Mac is active, else Offline. A text whose placeholders are
+// all zero renders empty, so an idle day shows no stats line at all.
 func (p Policy) idle(m Moment) string {
 	text := p.idleText(m)
-	if !placeholder.MatchString(text) {
-		return text
+	values := m.Stats.values()
+	allZero := true
+	expanded := placeholder.ReplaceAllStringFunc(text, func(name string) string {
+		allZero = allZero && values[name] == 0
+		return strconv.Itoa(values[name])
+	})
+	if expanded != text && allZero {
+		return ""
 	}
-	return m.Stats.replacer().Replace(text)
+	return expanded
 }
 
 // NeedsStats reports whether the idle text chosen for m contains a placeholder,
