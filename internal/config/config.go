@@ -20,15 +20,18 @@ import (
 // FileName is the config file within the data directory.
 const FileName = "config.json"
 
-// Policy is the string form of bio.Policy: the idle threshold is held as Go
-// duration text (e.g. "10m") so it can be bound directly to a command-line flag
-// before parsing.
+// Policy is the string form of bio.Policy: the idle threshold and timezone are
+// held as text (e.g. "10m", "Asia/Shanghai") so they can be bound directly to
+// command-line flags before parsing. GitLabURL selects the instance the idle
+// stats placeholders are read from.
 type Policy struct {
 	Online    string `json:"online"`
 	Offline   string `json:"offline"`
 	Weekend   string `json:"weekend"`
 	IdleAfter string `json:"idle_after"`
 	Blacklist string `json:"blacklist"` // comma-separated substrings that suppress publishing
+	Timezone  string `json:"timezone"`
+	GitLabURL string `json:"gitlab_url"`
 }
 
 // Defaults returns the built-in policy: online / away / weekend, away after 10m idle.
@@ -38,11 +41,12 @@ func Defaults() Policy {
 		Offline:   "away",
 		Weekend:   "weekend",
 		IdleAfter: "10m",
+		Timezone:  "Local",
 	}
 }
 
 // Load returns the defaults overlaid by the config file (if present) and then by
-// environment variables (ONLINE, OFFLINE, WEEKEND, IDLE_AFTER, BLACKLIST). A
+// environment variables (ONLINE, OFFLINE, WEEKEND, IDLE_AFTER, BLACKLIST, TIMEZONE, GITLAB_URL). A
 // field provided at either layer wins even when it is empty — config
 // {"online":""} or ONLINE= clears that text — which is distinct from leaving it
 // out, which keeps the previous layer's value. A missing config file is not an
@@ -66,6 +70,8 @@ func Load() (Policy, error) {
 		set(&p.Weekend, f.Weekend)
 		set(&p.IdleAfter, f.IdleAfter)
 		set(&p.Blacklist, f.Blacklist)
+		set(&p.Timezone, f.Timezone)
+		set(&p.GitLabURL, f.GitLabURL)
 	case !os.IsNotExist(err):
 		return p, fmt.Errorf("config: read %s: %w", path, err)
 	}
@@ -75,6 +81,8 @@ func Load() (Policy, error) {
 	set(&p.Weekend, envPtr("WEEKEND"))
 	set(&p.IdleAfter, envPtr("IDLE_AFTER"))
 	set(&p.Blacklist, envPtr("BLACKLIST"))
+	set(&p.Timezone, envPtr("TIMEZONE"))
+	set(&p.GitLabURL, envPtr("GITLAB_URL"))
 	return p, nil
 }
 
@@ -86,6 +94,8 @@ type filePolicy struct {
 	Weekend   *string `json:"weekend"`
 	IdleAfter *string `json:"idle_after"`
 	Blacklist *string `json:"blacklist"`
+	Timezone  *string `json:"timezone"`
+	GitLabURL *string `json:"gitlab_url"`
 }
 
 // set overwrites dst when src is provided (non-nil), trimming whitespace. A nil
@@ -105,7 +115,7 @@ func envPtr(key string) *string {
 	return nil
 }
 
-// ToBio parses the idle threshold and returns the policy used by package bio.
+// ToBio parses and validates the signature policy.
 func (p Policy) ToBio() (bio.Policy, error) {
 	idleAfter, err := time.ParseDuration(p.IdleAfter)
 	if err != nil {
@@ -114,13 +124,28 @@ func (p Policy) ToBio() (bio.Policy, error) {
 	if idleAfter <= 0 {
 		return bio.Policy{}, fmt.Errorf("idle-after must be positive, got %q", p.IdleAfter)
 	}
-	return bio.Policy{
+	if p.Timezone == "" {
+		return bio.Policy{}, fmt.Errorf("timezone must not be empty")
+	}
+	location, err := time.LoadLocation(p.Timezone)
+	if err != nil {
+		return bio.Policy{}, fmt.Errorf("timezone: %w", err)
+	}
+	policy := bio.Policy{
 		Online:    p.Online,
 		Offline:   p.Offline,
 		Weekend:   p.Weekend,
 		IdleAfter: idleAfter,
 		Blacklist: splitList(p.Blacklist),
-	}, nil
+		Location:  location,
+	}
+	if err := policy.ValidatePlaceholders(); err != nil {
+		return bio.Policy{}, err
+	}
+	if policy.UsesStats() && strings.TrimSpace(p.GitLabURL) == "" {
+		return bio.Policy{}, fmt.Errorf("gitlab_url is required for idle stats placeholders")
+	}
+	return policy, nil
 }
 
 // splitList splits a comma-separated list, trimming each item and dropping the

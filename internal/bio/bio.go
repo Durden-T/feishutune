@@ -8,13 +8,14 @@
 //   - at the Mac (recent input) -> Online ("online")
 //   - away (no input past the idle threshold) -> Offline ("away")
 //
-// Compose is a pure function of (now, track, paused, active); all I/O — reading
-// the player and the Mac's idle time — lives in the adapter packages.
+// Compose is a pure function of a Moment; all I/O — reading the player, the
+// Mac's idle time, and GitLab stats — lives in the adapter packages.
 package bio
 
 import (
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -42,11 +43,26 @@ type Track struct {
 	Liked bool
 }
 
-// Policy holds the configurable status text and the idle threshold.
+// DayStats counts authored GitLab merge requests and lines changed today.
+type DayStats struct {
+	Merged, Opened, Added, Deleted int
+}
+
+// Moment contains the inputs for one signature.
+type Moment struct {
+	Now    time.Time
+	Track  Track
+	Paused bool
+	Active bool
+	Stats  DayStats
+}
+
+// Policy holds the status text, idle threshold, and calendar timezone.
 type Policy struct {
-	Online  string // at the Mac, nothing playing
-	Offline string // away from the Mac
-	Weekend string // idle on Saturday or Sunday
+	Online   string // at the Mac, nothing playing
+	Offline  string // away from the Mac
+	Weekend  string // idle on Saturday or Sunday
+	Location *time.Location
 
 	// IdleAfter is how long the Mac may go without keyboard or mouse input
 	// before it counts as away: the Mac is active while its idle time is below
@@ -65,6 +81,7 @@ func Default() Policy {
 		Offline:   "away",
 		Weekend:   "weekend",
 		IdleAfter: 10 * time.Minute,
+		Location:  time.Local,
 	}
 }
 
@@ -77,22 +94,51 @@ func (p Policy) Active(idle time.Duration) bool {
 // Compose renders the signature for the given moment and player state. The track
 // is shown only while not paused, with the Mac active, and actually playing;
 // otherwise the idle status wins.
-func (p Policy) Compose(now time.Time, track Track, paused, active bool) string {
-	if !paused && active && track.Playing {
-		return nowPlaying(track)
+func (p Policy) Compose(m Moment) string {
+	if !m.Paused && m.Active && m.Track.Playing {
+		return nowPlaying(m.Track)
 	}
-	return p.idle(now, active)
+	return p.idle(m)
 }
 
 // Preview renders the signature for right now without Compose's active and pause
 // gating: a playing track always shows its now-playing line so the format can be
 // inspected at any time, and anything else falls back to the idle status. It
 // backs the `preview` command, which never writes.
-func (p Policy) Preview(track Track, now time.Time, active bool) string {
-	if track.Playing {
-		return nowPlaying(track)
+func (p Policy) Preview(m Moment) string {
+	if m.Track.Playing {
+		return nowPlaying(m.Track)
 	}
-	return p.idle(now, active)
+	return p.idle(m)
+}
+
+var placeholder = regexp.MustCompile(`\{[\pL\pN_]+\}`)
+
+// UsesStats reports whether any idle text contains a stats placeholder.
+func (p Policy) UsesStats() bool {
+	return placeholder.MatchString(p.Online) || placeholder.MatchString(p.Offline) || placeholder.MatchString(p.Weekend)
+}
+
+// ValidatePlaceholders rejects unknown placeholders in the idle texts.
+func (p Policy) ValidatePlaceholders() error {
+	known := (DayStats{}).replacer()
+	for _, text := range [...]string{p.Online, p.Offline, p.Weekend} {
+		for _, name := range placeholder.FindAllString(text, -1) {
+			if known.Replace(name) == name {
+				return fmt.Errorf("unknown idle placeholder %q", name)
+			}
+		}
+	}
+	return nil
+}
+
+func (s DayStats) replacer() *strings.Replacer {
+	return strings.NewReplacer(
+		"{merged}", strconv.Itoa(s.Merged),
+		"{opened}", strconv.Itoa(s.Opened),
+		"{added}", strconv.Itoa(s.Added),
+		"{deleted}", strconv.Itoa(s.Deleted),
+	)
 }
 
 // Blocked reports whether text contains any blacklisted substring (case-folded),
@@ -109,11 +155,25 @@ func (p Policy) Blocked(text string) bool {
 
 // idle returns the status shown when no track is playing: weekend wins, then
 // Online while the Mac is active, else Offline.
-func (p Policy) idle(now time.Time, active bool) string {
+func (p Policy) idle(m Moment) string {
+	text := p.idleText(m)
+	if !placeholder.MatchString(text) {
+		return text
+	}
+	return m.Stats.replacer().Replace(text)
+}
+
+// NeedsStats reports whether the idle text chosen for m contains a placeholder,
+// so stats are read only when they will actually be shown.
+func (p Policy) NeedsStats(m Moment) bool {
+	return placeholder.MatchString(p.idleText(m))
+}
+
+func (p Policy) idleText(m Moment) string {
 	switch {
-	case isWeekend(now):
+	case isWeekend(m.Now):
 		return p.Weekend
-	case active:
+	case m.Active:
 		return p.Online
 	default:
 		return p.Offline

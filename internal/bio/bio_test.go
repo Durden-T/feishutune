@@ -47,7 +47,7 @@ func TestCompose(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := p.Compose(tt.now, tt.track, tt.paused, tt.active); !strings.Contains(got, tt.marker) {
+			if got := p.Compose(Moment{Now: tt.now, Track: tt.track, Paused: tt.paused, Active: tt.active}); !strings.Contains(got, tt.marker) {
 				t.Fatalf("Compose() = %q, want it to contain %q", got, tt.marker)
 			}
 		})
@@ -59,7 +59,7 @@ func TestCompose(t *testing.T) {
 func TestComposeEmptyStatus(t *testing.T) {
 	p := Default()
 	p.Online = ""
-	if got := p.Compose(dayAt(time.Monday, 14), Track{}, false, true); got != "" {
+	if got := p.Compose(Moment{Now: dayAt(time.Monday, 14), Active: true}); got != "" {
 		t.Fatalf("Compose with empty Online = %q, want an empty bio", got)
 	}
 }
@@ -171,13 +171,13 @@ func TestPreview(t *testing.T) {
 	p := Default()
 	t.Run("playing shows the track regardless of gating", func(t *testing.T) {
 		awayWeekend := dayAt(time.Sunday, 3)
-		got := p.Preview(Track{Playing: true, Name: "Song", Artist: "Art"}, awayWeekend, false)
+		got := p.Preview(Moment{Now: awayWeekend, Track: Track{Playing: true, Name: "Song", Artist: "Art"}})
 		if want := "♫ Song · Art"; !strings.HasPrefix(got, want) {
 			t.Fatalf("Preview() = %q, want it to start with %q", got, want)
 		}
 	})
 	t.Run("nothing playing falls back to the idle status", func(t *testing.T) {
-		if got := p.Preview(Track{}, dayAt(time.Monday, 14), true); got != p.Online {
+		if got := p.Preview(Moment{Now: dayAt(time.Monday, 14), Active: true}); got != p.Online {
 			t.Fatalf("Preview() = %q, want %q", got, p.Online)
 		}
 	})
@@ -230,5 +230,96 @@ func TestBlocked(t *testing.T) {
 	q.Blacklist = []string{""}
 	if q.Blocked("anything") {
 		t.Error("an empty blacklist entry must not match everything")
+	}
+}
+
+func TestIdleStats(t *testing.T) {
+	p := Default()
+	p.Online = "today {merged} MRs · +{added} −{deleted}"
+	p.Offline = "away · opened {opened}"
+	p.Weekend = "weekend · {merged}/{merged}"
+	stats := DayStats{Merged: 21, Opened: 26, Added: 46107, Deleted: 40401}
+	cases := []struct {
+		name   string
+		moment Moment
+		want   string
+	}{
+		{"online", Moment{Now: dayAt(time.Monday, 14), Active: true, Stats: stats}, "today 21 MRs · +46107 −40401"},
+		{"offline", Moment{Now: dayAt(time.Monday, 14), Stats: stats}, "away · opened 26"},
+		{"weekend", Moment{Now: dayAt(time.Saturday, 14), Active: true, Stats: stats}, "weekend · 21/21"},
+		{"zero counts", Moment{Now: dayAt(time.Monday, 14), Active: true}, "today 0 MRs · +0 −0"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := p.Compose(tc.moment); got != tc.want {
+				t.Errorf("Compose() = %q, want %q", got, tc.want)
+			}
+			if got := p.Preview(tc.moment); got != tc.want {
+				t.Errorf("Preview() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestUsesStats(t *testing.T) {
+	cases := []struct {
+		name   string
+		policy Policy
+		want   bool
+	}{
+		{"defaults", Default(), false},
+		{"online", Policy{Online: "today {merged}"}, true},
+		{"offline", Policy{Offline: "away {opened}"}, true},
+		{"weekend", Policy{Weekend: "+{added} −{deleted}"}, true},
+		{"literal braces", Policy{Online: "{on a break}"}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.policy.UsesStats(); got != tc.want {
+				t.Errorf("UsesStats() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestWeekendInTimezone(t *testing.T) {
+	p := Default()
+	zone, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name   string
+		moment Moment
+		want   string
+	}{
+		{"Friday UTC is Saturday locally", Moment{Now: dayAt(time.Friday, 18).In(zone), Active: true}, p.Weekend},
+		{"Sunday UTC is Monday locally", Moment{Now: dayAt(time.Sunday, 18).In(zone), Active: true}, p.Online},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := p.Compose(tc.moment); got != tc.want {
+				t.Errorf("Compose() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestNeedsStats(t *testing.T) {
+	p := Default()
+	p.Online, p.Offline, p.Weekend = "online {merged}", "away", "weekend {added}"
+	cases := []struct {
+		name string
+		m    Moment
+		want bool
+	}{
+		{"weekday active uses online", Moment{Now: dayAt(time.Monday, 14), Active: true}, true},
+		{"weekday away uses plain offline", Moment{Now: dayAt(time.Monday, 14)}, false},
+		{"weekend uses weekend", Moment{Now: dayAt(time.Saturday, 14), Active: true}, true},
+	}
+	for _, c := range cases {
+		if got := p.NeedsStats(c.m); got != c.want {
+			t.Errorf("%s: NeedsStats() = %v, want %v", c.name, got, c.want)
+		}
 	}
 }

@@ -34,12 +34,26 @@ type Liker interface {
 	Liked(ctx context.Context, track bio.Track) (bool, error)
 }
 
+// StatsReader reads GitLab stats since the start of the current day.
+type StatsReader interface {
+	DayStats(ctx context.Context, since time.Time) (bio.DayStats, error)
+}
+
 // source pairs a now-playing reader with the liked lookup for that same player,
 // so the ✦ uses each player's own favorites. update and previewLine try sources
 // in order and take the first that is actually playing.
 type source struct {
 	player Player
 	liker  Liker
+}
+
+// signatureRun holds the adapters and policy for one update or preview.
+type signatureRun struct {
+	policy  bio.Policy
+	sources []source
+	idleR   IdleReader
+	stats   StatsReader
+	warnw   io.Writer
 }
 
 // updateResult reports the outcome of one update for human and JSON output.
@@ -57,23 +71,29 @@ type updateResult struct {
 // idle-read, or liked-lookup error is reported to warnw and tolerated — a player
 // hiccup is treated as "nothing playing", an idle-read hiccup as "at the Mac",
 // and a liked-lookup hiccup as "not liked" — so the run degrades to a sensible
-// signature rather than blanking it or failing; a rejected Feishu write is a hard
-// error and propagates.
-func update(ctx context.Context, policy bio.Policy, sources []source, idleR IdleReader, pub Publisher, now time.Time, warnw io.Writer) (updateResult, error) {
+// signature rather than blanking it or failing. A GitLab stats error skips the
+// run without writing, so a false count is never published; a rejected Feishu
+// write is a hard error and propagates.
+func (r signatureRun) update(ctx context.Context, pub Publisher, now time.Time) (updateResult, error) {
 	st, err := store.Load()
 	if err != nil {
 		return updateResult{}, err
 	}
 
-	active := activeNow(ctx, policy, idleR, warnw)
-	var track bio.Track
-	if !st.Paused && active {
-		track = nowPlayingTrack(ctx, sources, warnw)
+	m := bio.Moment{
+		Now:    now.In(r.policy.Location),
+		Paused: st.Paused,
+		Active: activeNow(ctx, r.policy, r.idleR, r.warnw),
 	}
-
-	text := policy.Compose(now, track, st.Paused, active)
+	if !m.Paused && m.Active {
+		m.Track = nowPlayingTrack(ctx, r.sources, r.warnw)
+	}
 	res := updateResult{Paused: st.Paused, Signature: st.Signature}
-	if policy.Blocked(text) {
+	if !r.loadStats(ctx, &m) {
+		return res, nil
+	}
+	text := r.policy.Compose(m)
+	if r.policy.Blocked(text) {
 		res.Blocked = true
 		return res, nil // a blacklisted signature is never published
 	}
@@ -92,13 +112,36 @@ func update(ctx context.Context, policy bio.Policy, sources []source, idleR Idle
 	return res, nil
 }
 
-// previewLine renders the signature for right now without writing it anywhere: a
-// playing track shows its now-playing line (with a ✦ when liked), anything else
-// the idle status. A player, liked, or idle read error is reported to warnw and
-// tolerated the same way update tolerates it.
-func previewLine(ctx context.Context, policy bio.Policy, sources []source, idleR IdleReader, now time.Time, warnw io.Writer) string {
-	track := nowPlayingTrack(ctx, sources, warnw)
-	return policy.Preview(track, now, activeNow(ctx, policy, idleR, warnw))
+// previewLine renders the signature for right now without writing it anywhere,
+// tolerating player, liked, and idle read errors the same way update does. It
+// reports false when the GitLab stats the idle text needs could not be read.
+func (r signatureRun) previewLine(ctx context.Context, now time.Time) (string, bool) {
+	m := bio.Moment{
+		Now:    now.In(r.policy.Location),
+		Track:  nowPlayingTrack(ctx, r.sources, r.warnw),
+		Active: activeNow(ctx, r.policy, r.idleR, r.warnw),
+	}
+	if !r.loadStats(ctx, &m) {
+		return "", false
+	}
+	return r.policy.Preview(m), true
+}
+
+// loadStats fills m.Stats from midnight of m.Now when the idle text will show
+// them, reporting false (after warning) when the read fails.
+func (r signatureRun) loadStats(ctx context.Context, m *bio.Moment) bool {
+	if m.Track.Playing || !r.policy.NeedsStats(*m) {
+		return true
+	}
+	year, month, day := m.Now.Date()
+	since := time.Date(year, month, day, 0, 0, 0, 0, m.Now.Location())
+	stats, err := r.stats.DayStats(ctx, since)
+	if err != nil {
+		fmt.Fprintf(r.warnw, "day stats: %v\n", err)
+		return false
+	}
+	m.Stats = stats
+	return true
 }
 
 // nowPlayingTrack returns the first playing track across the sources, in order,

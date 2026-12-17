@@ -117,6 +117,7 @@ feishutune uninstall
 | `status`        | 打印是否已暂停以及上次写入的签名                          |
 | `login`         | 保存飞书 session Cookie（从 stdin 读取）                  |
 | `spotify-login` | 保存用于 Spotify ✦ 的 `sp_dc` Cookie（从 stdin 读取）    |
+| `gitlab-login`  | 保存用于空闲统计的 GitLab 个人访问令牌（从 stdin 读取）   |
 | `install`       | 安装一个按间隔运行 `update` 的 launchd 任务              |
 | `uninstall`     | 移除 launchd 任务                                         |
 | `version`       | 打印版本号                                                |
@@ -139,6 +140,8 @@ feishutune uninstall
 | Weekend    | `--weekend`    | `WEEKEND`     | `weekend`   | 周末空闲时的状态文案                      |
 | Idle after | `--idle-after` | `IDLE_AFTER`  | `10m`       | 多久无操作算作离开（Go duration 格式）     |
 | Blacklist  | `--blacklist`  | `BLACKLIST`   | （无）      | 逗号分隔的子串，命中则不发布               |
+| `timezone` | `--timezone`   | `TIMEZONE`    | `Local`     | 用于判断午夜和周末的 IANA 时区            |
+| `gitlab_url` | `--gitlab-url` | `GITLAB_URL` | （无）      | 用于获取空闲统计的 GitLab 实例地址        |
 
 `~/.feishutune/config.json` 示例：
 
@@ -152,12 +155,48 @@ feishutune uninstall
 
 命中黑名单会完全阻止发布 —— 不写入任何内容，本次执行会报告为已拦截（blocked）。
 
+### 在空闲签名中显示 GitLab 统计
+
+可在 `online`、`offline` 或 `weekend` 文案中使用以下占位符，显示当天的 GitLab 活动。
+当签名显示空闲状态，且任一空闲文案含有占位符时，工具会查询 GitLab。`timezone` 决定
+当天的起点（午夜）和周末的判定。行数统计包含生成文件和锁文件。
+
+| 占位符     | 含义 |
+| ---------- | ---- |
+| `{merged}` | 你创建且当天合并的合并请求数量 |
+| `{opened}` | 你当天创建的合并请求数量 |
+| `{added}`  | 这些当天合并的请求新增的原始行数 |
+| `{deleted}` | 这些当天合并的请求删除的原始行数 |
+
+从 stdin 保存 GitLab 个人访问令牌，或设置 `GITLAB_TOKEN`。
+
+```bash
+pbpaste | feishutune gitlab-login
+# 或复用 glab 的令牌：
+glab config get token --host gitlab.example.com | feishutune gitlab-login
+```
+
+将 `gitlab_url` 设为 GitLab 实例地址。可将以下示例写入 `~/.feishutune/config.json`，
+暂停播放后运行 `feishutune preview` 查看效果。
+
+```json
+{
+  "online": "今日合并 {merged} 个 MR · +{added} −{deleted}",
+  "timezone": "Asia/Shanghai",
+  "gitlab_url": "https://gitlab.example.com"
+}
+```
+
+使用未知占位符，或使用占位符时未设置 `gitlab_url`，都会报配置错误。GitLab 查询失败时，
+本次更新会跳过，保留上次签名。`preview` 会报告读取错误并以退出码 `1` 退出。
+
 ## 文件
 
 所有文件都在 `~/.feishutune/` 下：
 
 - `session` —— 飞书 session Cookie
 - `sp_dc` —— 用于 Spotify ✦ 的 Spotify Cookie（如已设置）
+- `gitlab_token` —— 用于空闲统计的 GitLab 个人访问令牌（如已设置）
 - `config.json` —— 可选的配置覆盖
 - `state.json` —— 上次写入的签名和暂停标志
 - `spotify-cache.json` —— 缓存的 Spotify 令牌和各歌曲的喜欢状态
@@ -166,7 +205,7 @@ feishutune uninstall
 （QQ 音乐在此处无需任何文件 —— 它的正在播放来自 `media-control`，✦ 直接读取 QQ 音乐
 应用自己的库。）
 
-Cookie 以明文形式保存（不在 macOS 钥匙串中），但文件仅属主可访问 —— 目录为 `0700`，
+Cookie 和 GitLab 令牌以明文形式保存（不在 macOS 钥匙串中），但文件仅属主可访问 —— 目录为 `0700`，
 每个文件为 `0600`。
 
 ## 退出码

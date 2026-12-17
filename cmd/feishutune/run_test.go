@@ -84,7 +84,7 @@ func TestUpdatePublishesTrack(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	pub := &fakePublisher{}
 
-	res, err := update(context.Background(), bio.Default(), srcs(fakePlayer{track: playingTrack()}, noLiked), atMac, pub, dayAt(time.Monday, 14), io.Discard)
+	res, err := signatureRun{policy: bio.Default(), sources: srcs(fakePlayer{track: playingTrack()}, noLiked), idleR: atMac, warnw: io.Discard}.update(context.Background(), pub, dayAt(time.Monday, 14))
 	if err != nil {
 		t.Fatalf("update: %v", err)
 	}
@@ -105,7 +105,7 @@ func TestUpdateShowsSparkleWhenLiked(t *testing.T) {
 	t.Run("liked track shows the sparkle", func(t *testing.T) {
 		t.Setenv("HOME", t.TempDir())
 		pub := &fakePublisher{}
-		res, err := update(context.Background(), bio.Default(), srcs(fakePlayer{track: playingTrack()}, fakeLiker{liked: true}), atMac, pub, dayAt(time.Monday, 14), io.Discard)
+		res, err := signatureRun{policy: bio.Default(), sources: srcs(fakePlayer{track: playingTrack()}, fakeLiker{liked: true}), idleR: atMac, warnw: io.Discard}.update(context.Background(), pub, dayAt(time.Monday, 14))
 		if err != nil {
 			t.Fatalf("update: %v", err)
 		}
@@ -117,7 +117,7 @@ func TestUpdateShowsSparkleWhenLiked(t *testing.T) {
 		t.Setenv("HOME", t.TempDir())
 		var warn strings.Builder
 		pub := &fakePublisher{}
-		res, err := update(context.Background(), bio.Default(), srcs(fakePlayer{track: playingTrack()}, fakeLiker{err: errors.New("token boom")}), atMac, pub, dayAt(time.Monday, 14), &warn)
+		res, err := signatureRun{policy: bio.Default(), sources: srcs(fakePlayer{track: playingTrack()}, fakeLiker{err: errors.New("token boom")}), idleR: atMac, warnw: &warn}.update(context.Background(), pub, dayAt(time.Monday, 14))
 		if err != nil {
 			t.Fatalf("a liked-lookup error must not fail the update: %v", err)
 		}
@@ -186,7 +186,7 @@ func TestUpdateSkipsUnchanged(t *testing.T) {
 	now := dayAt(time.Monday, 14) // at the Mac, nothing playing -> online
 
 	for range 2 {
-		if _, err := update(context.Background(), bio.Default(), srcs(fakePlayer{}, noLiked), atMac, pub, now, io.Discard); err != nil {
+		if _, err := (signatureRun{policy: bio.Default(), sources: srcs(fakePlayer{}, noLiked), idleR: atMac, warnw: io.Discard}).update(context.Background(), pub, now); err != nil {
 			t.Fatalf("update: %v", err)
 		}
 	}
@@ -200,7 +200,7 @@ func TestUpdateRetriesAfterError(t *testing.T) {
 	pub := &fakePublisher{err: errors.New("boom")}
 	now := dayAt(time.Monday, 14)
 
-	if _, err := update(context.Background(), bio.Default(), srcs(fakePlayer{}, noLiked), atMac, pub, now, io.Discard); err == nil {
+	if _, err := (signatureRun{policy: bio.Default(), sources: srcs(fakePlayer{}, noLiked), idleR: atMac, warnw: io.Discard}).update(context.Background(), pub, now); err == nil {
 		t.Fatal("update: want error from failed publish, got nil")
 	}
 	if len(pub.sets) != 0 {
@@ -211,7 +211,7 @@ func TestUpdateRetriesAfterError(t *testing.T) {
 	}
 
 	pub.err = nil
-	if _, err := update(context.Background(), bio.Default(), srcs(fakePlayer{}, noLiked), atMac, pub, now, io.Discard); err != nil {
+	if _, err := (signatureRun{policy: bio.Default(), sources: srcs(fakePlayer{}, noLiked), idleR: atMac, warnw: io.Discard}).update(context.Background(), pub, now); err != nil {
 		t.Fatalf("retry: %v", err)
 	}
 	if len(pub.sets) != 1 || !strings.Contains(pub.sets[0], "online") {
@@ -223,7 +223,7 @@ func TestUpdateAwaySuppressesMusic(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	pub := &fakePublisher{}
 
-	res, err := update(context.Background(), bio.Default(), srcs(fakePlayer{track: playingTrack()}, noLiked), away, pub, dayAt(time.Monday, 14), io.Discard)
+	res, err := signatureRun{policy: bio.Default(), sources: srcs(fakePlayer{track: playingTrack()}, noLiked), idleR: away, warnw: io.Discard}.update(context.Background(), pub, dayAt(time.Monday, 14))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +242,7 @@ func TestUpdatePausedShowsStatus(t *testing.T) {
 	}
 	pub := &fakePublisher{}
 
-	res, err := update(context.Background(), bio.Default(), srcs(fakePlayer{track: playingTrack()}, noLiked), atMac, pub, dayAt(time.Monday, 14), io.Discard)
+	res, err := signatureRun{policy: bio.Default(), sources: srcs(fakePlayer{track: playingTrack()}, noLiked), idleR: atMac, warnw: io.Discard}.update(context.Background(), pub, dayAt(time.Monday, 14))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +256,7 @@ func TestUpdateWarnsOnPlayerError(t *testing.T) {
 	var warn strings.Builder
 	pub := &fakePublisher{}
 
-	_, err := update(context.Background(), bio.Default(), srcs(fakePlayer{err: errors.New("osascript boom")}, noLiked), atMac, pub, dayAt(time.Monday, 14), &warn)
+	_, err := signatureRun{policy: bio.Default(), sources: srcs(fakePlayer{err: errors.New("osascript boom")}, noLiked), idleR: atMac, warnw: &warn}.update(context.Background(), pub, dayAt(time.Monday, 14))
 	if err != nil {
 		t.Fatalf("a player error must not fail the update: %v", err)
 	}
@@ -276,7 +276,7 @@ func TestUpdateWarnsOnIdleError(t *testing.T) {
 	var warn strings.Builder
 	pub := &fakePublisher{}
 
-	res, err := update(context.Background(), bio.Default(), srcs(fakePlayer{track: playingTrack()}, noLiked), fakeIdle{err: errors.New("ioreg boom")}, pub, dayAt(time.Monday, 14), &warn)
+	res, err := signatureRun{policy: bio.Default(), sources: srcs(fakePlayer{track: playingTrack()}, noLiked), idleR: fakeIdle{err: errors.New("ioreg boom")}, warnw: &warn}.update(context.Background(), pub, dayAt(time.Monday, 14))
 	if err != nil {
 		t.Fatalf("an idle-read error must not fail the update: %v", err)
 	}
@@ -296,19 +296,19 @@ func TestPreviewLine(t *testing.T) {
 	playing := bio.Track{Playing: true, Name: "Nocturne", Artist: "Chopin", Position: 81 * time.Second, Duration: 316 * time.Second}
 
 	t.Run("playing renders the now-playing line", func(t *testing.T) {
-		got := previewLine(context.Background(), bio.Default(), srcs(fakePlayer{track: playing}, noLiked), atMac, now, io.Discard)
+		got, _ := (signatureRun{policy: bio.Default(), sources: srcs(fakePlayer{track: playing}, noLiked), idleR: atMac, warnw: io.Discard}).previewLine(context.Background(), now)
 		if want := `♫ Nocturne · Chopin  1:21 ━━●─────── 5:16`; got != want {
 			t.Fatalf("previewLine() = %q, want %q", got, want)
 		}
 	})
 	t.Run("nothing playing falls back to idle", func(t *testing.T) {
-		if got := previewLine(context.Background(), bio.Default(), srcs(fakePlayer{}, noLiked), atMac, now, io.Discard); got != "online" {
+		if got, _ := (signatureRun{policy: bio.Default(), sources: srcs(fakePlayer{}, noLiked), idleR: atMac, warnw: io.Discard}).previewLine(context.Background(), now); got != "online" {
 			t.Fatalf("previewLine() = %q, want online", got)
 		}
 	})
 	t.Run("player error surfaces but yields idle", func(t *testing.T) {
 		var warn strings.Builder
-		got := previewLine(context.Background(), bio.Default(), srcs(fakePlayer{err: errors.New("boom")}, noLiked), atMac, now, &warn)
+		got, _ := (signatureRun{policy: bio.Default(), sources: srcs(fakePlayer{err: errors.New("boom")}, noLiked), idleR: atMac, warnw: &warn}).previewLine(context.Background(), now)
 		if got != "online" {
 			t.Fatalf("previewLine() = %q, want online on error", got)
 		}
@@ -326,7 +326,7 @@ func TestUpdateBlocked(t *testing.T) {
 	policy := bio.Default()
 	policy.Blacklist = []string{"Artist"} // matches playingTrack's artist
 
-	res, err := update(context.Background(), policy, srcs(fakePlayer{track: playingTrack()}, noLiked), atMac, pub, dayAt(time.Monday, 14), io.Discard)
+	res, err := signatureRun{policy: policy, sources: srcs(fakePlayer{track: playingTrack()}, noLiked), idleR: atMac, warnw: io.Discard}.update(context.Background(), pub, dayAt(time.Monday, 14))
 	if err != nil {
 		t.Fatalf("update: %v", err)
 	}
@@ -338,5 +338,133 @@ func TestUpdateBlocked(t *testing.T) {
 	}
 	if st, _ := store.Load(); st.Signature != "" {
 		t.Fatalf("stored signature = %q, want empty (never published)", st.Signature)
+	}
+}
+
+type fakeStats struct {
+	stats bio.DayStats
+	err   error
+	calls []time.Time
+}
+
+func (f *fakeStats) DayStats(_ context.Context, since time.Time) (bio.DayStats, error) {
+	f.calls = append(f.calls, since)
+	return f.stats, f.err
+}
+
+func TestUpdateGitLabStats(t *testing.T) {
+	zone, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := dayAt(time.Friday, 18)
+	since := dayAt(time.Friday, 16).In(zone)
+	cases := []struct {
+		name       string
+		track      bio.Track
+		idleR      fakeIdle
+		paused     bool
+		online     string
+		weekend    string
+		statsError error
+		wantCall   bool
+		want       string
+	}{
+		{name: "track wins", track: playingTrack(), idleR: atMac, weekend: "weekend {merged}", want: playing},
+		{name: "stats error ignored when shown text has no placeholder", idleR: atMac, online: "online {merged}", weekend: "weekend", statsError: errors.New("stats unavailable"), want: "weekend"},
+		{name: "plain idle text", idleR: atMac, weekend: "weekend", want: "weekend"},
+		{name: "idle stats at local midnight", idleR: atMac, weekend: "weekend {merged}", wantCall: true, want: "weekend 21"},
+		{name: "away hides playing track", track: playingTrack(), idleR: away, weekend: "weekend {merged}", wantCall: true, want: "weekend 21"},
+		{name: "paused hides playing track", track: playingTrack(), idleR: atMac, paused: true, weekend: "weekend {merged}", wantCall: true, want: "weekend 21"},
+		{name: "error keeps stored state", idleR: atMac, paused: true, weekend: "weekend {merged}", statsError: errors.New("stats unavailable"), wantCall: true, want: "last signature"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			st := store.State{Paused: tc.paused, Signature: "last signature"}
+			if err := st.Save(); err != nil {
+				t.Fatal(err)
+			}
+			policy := bio.Default()
+			policy.Location, policy.Weekend = zone, tc.weekend
+			if tc.online != "" {
+				policy.Online = tc.online
+			}
+			stats := &fakeStats{stats: bio.DayStats{Merged: 21}, err: tc.statsError}
+			var warn strings.Builder
+			run := signatureRun{policy: policy, sources: srcs(fakePlayer{track: tc.track}, noLiked), idleR: tc.idleR, stats: stats, warnw: &warn}
+			pub := &fakePublisher{}
+			res, err := run.update(t.Context(), pub, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Signature != tc.want || res.Paused != tc.paused {
+				t.Errorf("result = %+v, want signature %q, paused %v", res, tc.want, tc.paused)
+			}
+			if tc.wantCall {
+				if len(stats.calls) != 1 || stats.calls[0] != since {
+					t.Errorf("stats calls = %v, want one call at %s", stats.calls, since)
+				}
+			} else if len(stats.calls) != 0 {
+				t.Errorf("stats calls = %v, want none", stats.calls)
+			}
+			if tc.statsError != nil && tc.wantCall {
+				if len(pub.sets) != 0 || res.Changed || !strings.Contains(warn.String(), tc.statsError.Error()) {
+					t.Errorf("stats failure: publishes = %v, result = %+v, warning = %q", pub.sets, res, warn.String())
+				}
+			} else {
+				st.Signature = tc.want
+				if len(pub.sets) != 1 || pub.sets[0] != tc.want || !res.Changed {
+					t.Errorf("publishes = %v, result = %+v, want one write of %q", pub.sets, res, tc.want)
+				}
+			}
+			if got, err := store.Load(); err != nil || got != st {
+				t.Errorf("stored state = %+v, %v; want %+v", got, err, st)
+			}
+		})
+	}
+}
+
+func TestPreviewGitLabStats(t *testing.T) {
+	zone, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := dayAt(time.Friday, 18)
+	since := dayAt(time.Friday, 16).In(zone)
+	cases := []struct {
+		name       string
+		track      bio.Track
+		weekend    string
+		statsError error
+		wantCall   bool
+		want       string
+	}{
+		{name: "track shows even while away", track: playingTrack(), weekend: "weekend {opened}", want: playing},
+		{name: "plain idle text", weekend: "weekend", want: "weekend"},
+		{name: "idle stats in configured timezone", weekend: "weekend {opened}", wantCall: true, want: "weekend 26"},
+		{name: "stats error", weekend: "weekend {opened}", statsError: errors.New("stats unavailable"), wantCall: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			policy := bio.Default()
+			policy.Location, policy.Weekend = zone, tc.weekend
+			stats := &fakeStats{stats: bio.DayStats{Opened: 26}, err: tc.statsError}
+			var warn strings.Builder
+			run := signatureRun{policy: policy, sources: srcs(fakePlayer{track: tc.track}, noLiked), idleR: away, stats: stats, warnw: &warn}
+			if got, ok := run.previewLine(t.Context(), now); got != tc.want || ok != (tc.statsError == nil) {
+				t.Errorf("previewLine() = %q, %v; want %q, %v", got, ok, tc.want, tc.statsError == nil)
+			}
+			if tc.wantCall {
+				if len(stats.calls) != 1 || stats.calls[0] != since {
+					t.Errorf("stats calls = %v, want one call at %s", stats.calls, since)
+				}
+			} else if len(stats.calls) != 0 {
+				t.Errorf("stats calls = %v, want none", stats.calls)
+			}
+			if tc.statsError != nil && !strings.Contains(warn.String(), tc.statsError.Error()) {
+				t.Errorf("warning = %q, want %q", warn.String(), tc.statsError)
+			}
+		})
 	}
 }

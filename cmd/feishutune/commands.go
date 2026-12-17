@@ -7,10 +7,13 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
+	"github.com/Durden-T/feishutune/internal/bio"
 	"github.com/Durden-T/feishutune/internal/config"
 	"github.com/Durden-T/feishutune/internal/feishu"
+	"github.com/Durden-T/feishutune/internal/gitlab"
 	"github.com/Durden-T/feishutune/internal/idle"
 	"github.com/Durden-T/feishutune/internal/qqmusic"
 	"github.com/Durden-T/feishutune/internal/qqmusicliked"
@@ -33,6 +36,32 @@ func musicSources() []source {
 	}
 }
 
+func statsReader(baseURL string) StatsReader {
+	baseURL = strings.TrimSpace(baseURL)
+	if baseURL == "" {
+		return nil
+	}
+	return gitLabStats(baseURL)
+}
+
+type gitLabStats string
+
+func (baseURL gitLabStats) DayStats(ctx context.Context, since time.Time) (bio.DayStats, error) {
+	token, err := gitlab.LoadToken()
+	if err != nil {
+		return bio.DayStats{}, err
+	}
+	return gitlab.New(string(baseURL), token).DayStats(ctx, since)
+}
+
+func (c cli) signatureRun(pol config.Policy) (signatureRun, error) {
+	policy, err := pol.ToBio()
+	if err != nil {
+		return signatureRun{}, codedError{2, err}
+	}
+	return signatureRun{policy: policy, sources: musicSources(), idleR: idle.New(), stats: statsReader(pol.GitLabURL), warnw: c.stderr}, nil
+}
+
 func (c cli) update(ctx context.Context, args []string) error {
 	pol, err := config.Load()
 	if err != nil {
@@ -44,6 +73,8 @@ func (c cli) update(ctx context.Context, args []string) error {
 	fs.StringVar(&pol.Weekend, "weekend", pol.Weekend, "status when idle on weekends")
 	fs.StringVar(&pol.IdleAfter, "idle-after", pol.IdleAfter, "idle time before counting as away, e.g. 10m")
 	fs.StringVar(&pol.Blacklist, "blacklist", pol.Blacklist, "comma-separated substrings that suppress publishing")
+	fs.StringVar(&pol.Timezone, "timezone", pol.Timezone, "IANA timezone for the day boundary and weekends")
+	fs.StringVar(&pol.GitLabURL, "gitlab-url", pol.GitLabURL, "GitLab instance URL for idle stats")
 	quiet := fs.Bool("quiet", false, "only print on error")
 	fs.BoolVar(quiet, "q", false, "shorthand for --quiet")
 	asJSON := fs.Bool("json", false, "print the result as JSON")
@@ -51,16 +82,16 @@ func (c cli) update(ctx context.Context, args []string) error {
 		return err
 	}
 
-	policy, err := pol.ToBio()
+	run, err := c.signatureRun(pol)
 	if err != nil {
-		return codedError{2, err}
+		return err
 	}
 	session, err := feishu.LoadSession()
 	if err != nil {
 		return err
 	}
 
-	res, err := update(ctx, policy, musicSources(), idle.New(), feishu.New(session), time.Now(), c.stderr)
+	res, err := run.update(ctx, feishu.New(session), time.Now())
 	if err != nil {
 		return err
 	}
@@ -94,11 +125,15 @@ func (c cli) preview(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	policy, err := pol.ToBio()
+	run, err := c.signatureRun(pol)
 	if err != nil {
-		return codedError{2, err}
+		return err
 	}
-	fmt.Fprintln(c.stdout, previewLine(ctx, policy, musicSources(), idle.New(), time.Now(), c.stderr))
+	text, ok := run.previewLine(ctx, time.Now())
+	if !ok {
+		return silentExit(1)
+	}
+	fmt.Fprintln(c.stdout, text)
 	return nil
 }
 
@@ -183,6 +218,25 @@ func (c cli) spotifyLogin(args []string) error {
 		return err
 	}
 	fmt.Fprintln(c.stdout, "saved Spotify sp_dc cookie")
+	return nil
+}
+
+func (c cli) gitlabLogin(args []string) error {
+	if err := c.noArgs("gitlab-login", args); err != nil {
+		return err
+	}
+	b, err := io.ReadAll(io.LimitReader(c.stdin, maxSessionBytes))
+	if err != nil {
+		return fmt.Errorf("read stdin: %w", err)
+	}
+	token := strings.TrimSpace(string(b))
+	if token == "" {
+		return codedError{2, errors.New("no GitLab token on stdin (e.g. `pbpaste | feishutune gitlab-login`)")}
+	}
+	if err := gitlab.SaveToken(token); err != nil {
+		return err
+	}
+	fmt.Fprintln(c.stdout, "saved GitLab token")
 	return nil
 }
 
