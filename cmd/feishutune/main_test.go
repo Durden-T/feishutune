@@ -4,10 +4,16 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Durden-T/feishutune/internal/feishu"
+	"github.com/Durden-T/feishutune/internal/gitlab"
 	"github.com/Durden-T/feishutune/internal/spotifyliked"
 	"github.com/Durden-T/feishutune/internal/store"
 )
@@ -291,5 +297,118 @@ func TestClassify(t *testing.T) {
 				t.Fatalf("classify(%v) = (%d, %v), want (%d, %v)", tc.err, code, show, tc.code, tc.show)
 			}
 		})
+	}
+}
+
+func TestGitLabLogin(t *testing.T) {
+	cases := []struct {
+		name     string
+		stdin    string
+		oldToken bool
+		want     string
+	}{
+		{name: "saves from stdin", stdin: "pat-from-stdin\n", want: "pat-from-stdin"},
+		{name: "replaces an existing token", stdin: "pat-from-stdin\n", oldToken: true, want: "pat-from-stdin"},
+		{name: "empty stdin"},
+		{name: "blank stdin", stdin: " \n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("GITLAB_TOKEN", "")
+			dir := filepath.Join(home, ".feishutune")
+			path := filepath.Join(dir, "gitlab_token")
+			if tc.oldToken {
+				if err := os.Mkdir(dir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte("old-token"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			c, out, _ := newCLI(tc.stdin)
+			err := c.run([]string{"gitlab-login"})
+			if tc.want == "" {
+				if code, _ := classify(err); code != 2 {
+					t.Fatalf("gitlab-login exit = %d, want 2", code)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(out.String(), "saved") {
+				t.Errorf("stdout = %q, want a confirmation", out.String())
+			}
+			if got, err := gitlab.LoadToken(); err != nil || got != tc.want {
+				t.Fatal("gitlab-login did not save the stdin token")
+			}
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if perm := info.Mode().Perm(); perm != 0o600 {
+				t.Errorf("token permissions = %o, want 600", perm)
+			}
+			t.Setenv("GITLAB_TOKEN", "pat-from-env")
+			if got, err := gitlab.LoadToken(); err != nil || got != "pat-from-env" {
+				t.Error("GITLAB_TOKEN did not override the stored token")
+			}
+		})
+	}
+}
+
+func TestStatsConfigUsage(t *testing.T) {
+	cases := []struct {
+		name      string
+		args      []string
+		zone      string
+		text      string
+		wantCode  int
+		wantError string
+	}{
+		{"bad timezone", []string{"update", "--timezone", "Asia/Typo"}, "Local", "online", 2, "timezone"},
+		{"bad placeholder", []string{"update", "--online", "{merge}"}, "Local", "online", 2, "{merge}"},
+		{"missing URL", []string{"preview"}, "Local", "{merged}", 2, "gitlab_url"},
+		{"flags override env", []string{"update", "--timezone", "Asia/Shanghai", "--gitlab-url", "https://gitlab.example.com"}, "Asia/Typo", "{merged}", 1, "no session token"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			t.Setenv("FEISHU_SESSION", "")
+			t.Setenv("TIMEZONE", tc.zone)
+			t.Setenv("GITLAB_URL", "")
+			t.Setenv("ONLINE", tc.text)
+			t.Setenv("OFFLINE", "away")
+			t.Setenv("WEEKEND", "weekend")
+			t.Setenv("IDLE_AFTER", "10m")
+			c, _, _ := newCLI("")
+			err := c.run(tc.args)
+			if code, _ := classify(err); code != tc.wantCode || !strings.Contains(err.Error(), tc.wantError) {
+				t.Errorf("run(%v) = %v, exit %d; want %q, exit %d", tc.args, err, code, tc.wantError, tc.wantCode)
+			}
+		})
+	}
+}
+
+func TestStatsReaderUsesGitLabToken(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("GITLAB_TOKEN", "")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer token-from-env" {
+			t.Error("stats reader did not send the configured token")
+		}
+		fmt.Fprint(w, `{"data":{"currentUser":{"merged":{"count":0,"pageInfo":{"hasNextPage":false},"nodes":[]},"opened":{"count":2}}}}`)
+	}))
+	defer srv.Close()
+	reader := statsReader(srv.URL)
+	now := time.Now()
+	if _, err := reader.DayStats(t.Context(), now); err == nil || !strings.Contains(err.Error(), "gitlab-login") {
+		t.Fatalf("DayStats() with no token = %v, want a login hint", err)
+	}
+	t.Setenv("GITLAB_TOKEN", "token-from-env")
+	if got, err := reader.DayStats(t.Context(), now); err != nil || got.Opened != 2 {
+		t.Errorf("DayStats() = %+v, %v; want two opened MRs", got, err)
 	}
 }

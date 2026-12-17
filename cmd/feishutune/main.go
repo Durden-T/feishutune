@@ -82,6 +82,8 @@ func (c cli) run(args []string) error {
 		return c.login(rest)
 	case "spotify-login":
 		return c.spotifyLogin(rest)
+	case "gitlab-login":
+		return c.gitlabLogin(rest)
 	case "install":
 		return c.install(rest)
 	case "uninstall":
@@ -110,6 +112,7 @@ COMMANDS
   status        Print whether paused and the last signature written
   login         Store the Feishu session cookie, read from stdin
   spotify-login Store the Spotify sp_dc cookie (optional; adds ✦ on liked Spotify tracks)
+  gitlab-login  Store the GitLab personal token for idle stats, read from stdin
   install       Install a launchd agent that runs update on an interval
   uninstall     Remove the launchd agent
   version       Print the version
@@ -117,6 +120,7 @@ COMMANDS
 EXAMPLES
   pbpaste | feishutune login         # save the Feishu session cookie from the clipboard
   pbpaste | feishutune spotify-login # save the Spotify sp_dc cookie (enables ✦ on liked tracks)
+  pbpaste | feishutune gitlab-login  # save the GitLab personal token
   feishutune install --interval 30s  # run update every 30s via launchd
   feishutune update --online afk      # one sync now, overriding the at-the-Mac status text
   feishutune preview                 # print what the signature looks like right now
@@ -125,7 +129,8 @@ EXAMPLES
 
 Run "feishutune <command> -h" for a command's flags.
 Config precedence: flags > env > ~/.feishutune/config.json > defaults.
-Env: FEISHU_SESSION, SPOTIFY_SP_DC, ONLINE, OFFLINE, WEEKEND, IDLE_AFTER, BLACKLIST.
+Env: FEISHU_SESSION, SPOTIFY_SP_DC, GITLAB_TOKEN, ONLINE, OFFLINE, WEEKEND,
+     IDLE_AFTER, BLACKLIST, TIMEZONE, GITLAB_URL.
 `)
 }
 

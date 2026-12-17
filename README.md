@@ -129,6 +129,7 @@ feishutune uninstall
 | `status`        | Print whether paused and the last signature written           |
 | `login`         | Store the Feishu session cookie (from stdin)                  |
 | `spotify-login` | Store the Spotify `sp_dc` cookie for the Spotify ✦ (from stdin) |
+| `gitlab-login`  | Store the GitLab personal access token for idle stats (from stdin) |
 | `install`       | Install a launchd agent that runs `update` on an interval     |
 | `uninstall`     | Remove the launchd agent                                       |
 | `version`       | Print the version                                              |
@@ -151,6 +152,8 @@ defaults  <  ~/.feishutune/config.json  <  environment  <  command-line flags
 | Weekend    | `--weekend`    | `WEEKEND`     | `weekend`   | Status when idle on weekends                     |
 | Idle after | `--idle-after` | `IDLE_AFTER`  | `10m`       | Idle time before counting as away (Go duration)  |
 | Blacklist  | `--blacklist`  | `BLACKLIST`   | (none)      | Comma-separated substrings that suppress publishing |
+| `timezone` | `--timezone`   | `TIMEZONE`    | `Local`     | IANA timezone for midnight and weekend detection |
+| `gitlab_url` | `--gitlab-url` | `GITLAB_URL` | (none)      | GitLab instance base URL for idle stats |
 
 Example `~/.feishutune/config.json`:
 
@@ -165,12 +168,51 @@ Example `~/.feishutune/config.json`:
 A blacklist match suppresses publishing entirely — nothing is written, and the
 run reports it as blocked.
 
+### GitLab stats in idle signatures
+
+Use these placeholders in `online`, `offline`, or `weekend` to show today’s
+GitLab activity whenever an idle status is displayed. Stats are fetched when
+the idle branch wins and at least one idle text uses a placeholder. The day
+starts at midnight in `timezone`, which also determines weekends. Line totals
+include generated files and lockfiles.
+
+| Placeholder | Meaning |
+| ----------- | ------- |
+| `{merged}`  | Merge requests you authored that were merged today |
+| `{opened}`  | Merge requests you opened today |
+| `{added}`   | Raw lines added by those merged requests |
+| `{deleted}` | Raw lines deleted by those merged requests |
+
+Save a GitLab personal access token from stdin or set `GITLAB_TOKEN`.
+
+```bash
+pbpaste | feishutune gitlab-login
+# or reuse glab's token:
+glab config get token --host gitlab.example.com | feishutune gitlab-login
+```
+
+Set `gitlab_url` to your instance’s base URL. For example, put this in
+`~/.feishutune/config.json` and run `feishutune preview` with music stopped.
+
+```json
+{
+  "online": "today {merged} MRs · +{added} −{deleted}",
+  "timezone": "Asia/Shanghai",
+  "gitlab_url": "https://gitlab.example.com"
+}
+```
+
+Unknown placeholders and placeholders without `gitlab_url` are configuration
+errors. A GitLab read error skips the update and leaves the last signature in
+place. `preview` reports the read error and exits with code `1`.
+
 ## Files
 
 Everything lives under `~/.feishutune/`:
 
 - `session` — the Feishu session cookie
 - `sp_dc` — the Spotify cookie for the Spotify ✦ (if set)
+- `gitlab_token` — the GitLab personal access token for idle stats (if set)
 - `config.json` — optional config overrides
 - `state.json` — last signature written and the paused flag
 - `spotify-cache.json` — cached Spotify tokens and per-track liked results
@@ -179,7 +221,7 @@ Everything lives under `~/.feishutune/`:
 (QQ Music needs no files here — its now-playing comes from `media-control` and
 its ✦ is read directly from the QQ Music app's own library.)
 
-Your cookies are stored as plaintext (not in the macOS Keychain), but the files
+Your cookies and GitLab token are stored as plaintext (not in the macOS Keychain), but the files
 are owner-only — the directory is `0700` and each file is `0600`.
 
 ## Exit codes
