@@ -171,10 +171,12 @@ run reports it as blocked.
 ### GitLab stats in idle signatures
 
 Use these placeholders in `online`, `offline`, or `weekend` to show today’s
-GitLab activity whenever an idle status is displayed. Stats are fetched when
-the idle branch wins and at least one idle text uses a placeholder. The day
-starts at midnight in `timezone`, which also determines weekends. Line totals
-include generated files and lockfiles.
+GitLab activity whenever an idle status is displayed. Stats are fetched only
+when the idle branch wins and the idle text it picks uses a placeholder. When
+every placeholder in that text is `0`, the text renders empty, clearing the
+signature instead of showing `0 MRs · +0 −0`. The day starts at midnight in
+`timezone`, which also determines weekends. Line totals include generated
+files and lockfiles.
 
 | Placeholder | Meaning |
 | ----------- | ------- |
