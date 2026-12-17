@@ -18,12 +18,12 @@ const maxPages = 5
 
 const query = `query DayStats($since: Time!, $after: String) {
   currentUser {
-    merged: authoredMergeRequests(state: merged, mergedAfter: $since, first: 100, after: $after) {
+    opened: authoredMergeRequests(createdAfter: $since, first: 100, after: $after) {
       count
       pageInfo { hasNextPage endCursor }
       nodes { diffStatsSummary { additions deletions } }
     }
-    opened: authoredMergeRequests(createdAfter: $since) { count }
+    merged: authoredMergeRequests(state: merged, mergedAfter: $since) { count }
   }
 }`
 
@@ -64,7 +64,7 @@ type response struct {
 }
 
 type userStats struct {
-	Merged struct {
+	Opened struct {
 		Count    *int
 		PageInfo *struct {
 			HasNextPage bool
@@ -74,10 +74,11 @@ type userStats struct {
 			DiffStatsSummary *struct{ Additions, Deletions int }
 		}
 	}
-	Opened struct{ Count *int }
+	Merged struct{ Count *int }
 }
 
-// DayStats returns authored MR counts and merged line totals since the given time.
+// DayStats returns authored MR counts since the given time, with line totals
+// summed over the MRs opened in that window, whatever their state now.
 func (c *Client) DayStats(ctx context.Context, since time.Time) (bio.DayStats, error) {
 	vars := variables{Since: since.Format(time.RFC3339)}
 	var stats bio.DayStats
@@ -89,16 +90,16 @@ func (c *Client) DayStats(ctx context.Context, since time.Time) (bio.DayStats, e
 		if page == 0 {
 			stats.Merged, stats.Opened = *data.Merged.Count, *data.Opened.Count
 		}
-		for _, node := range data.Merged.Nodes {
+		for _, node := range data.Opened.Nodes {
 			if diff := node.DiffStatsSummary; diff != nil {
 				stats.Added += diff.Additions
 				stats.Deleted += diff.Deletions
 			}
 		}
-		if !data.Merged.PageInfo.HasNextPage {
+		if !data.Opened.PageInfo.HasNextPage {
 			return stats, nil
 		}
-		cursor := data.Merged.PageInfo.EndCursor
+		cursor := data.Opened.PageInfo.EndCursor
 		if cursor == "" || cursor == vars.After {
 			return bio.DayStats{}, errors.New("gitlab: missing or repeated pagination cursor")
 		}
@@ -141,7 +142,7 @@ func (c *Client) fetch(ctx context.Context, vars variables) (*userStats, error) 
 		return nil, fmt.Errorf("gitlab: GraphQL: %s", strings.Join(messages, ", "))
 	}
 	data := r.Data.CurrentUser
-	if data == nil || data.Merged.Count == nil || data.Opened.Count == nil || data.Merged.PageInfo == nil || data.Merged.Nodes == nil {
+	if data == nil || data.Merged.Count == nil || data.Opened.Count == nil || data.Opened.PageInfo == nil || data.Opened.Nodes == nil {
 		return nil, errors.New("gitlab: incomplete GraphQL stats response")
 	}
 	return data, nil

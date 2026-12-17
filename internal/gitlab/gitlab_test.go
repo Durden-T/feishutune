@@ -28,9 +28,9 @@ func TestDayStats(t *testing.T) {
 		wantError string
 	}{
 		{name: "no activity", pages: 1, empty: true},
-		{name: "one request", pages: 1, want: bio.DayStats{Merged: 1, Opened: 9, Added: 10, Deleted: 4}},
-		{name: "cursor pagination", pages: 2, want: bio.DayStats{Merged: 2, Opened: 9, Added: 30, Deleted: 12}},
-		{name: "fifth page completes", pages: 5, want: bio.DayStats{Merged: 5, Opened: 9, Added: 150, Deleted: 60}},
+		{name: "one request", pages: 1, want: bio.DayStats{Opened: 1, Merged: 9, Added: 10, Deleted: 4}},
+		{name: "cursor pagination", pages: 2, want: bio.DayStats{Opened: 2, Merged: 9, Added: 30, Deleted: 12}},
+		{name: "fifth page completes", pages: 5, want: bio.DayStats{Opened: 5, Merged: 9, Added: 150, Deleted: 60}},
 		{name: "fifth page has more results", pages: 5, hasMore: true, wantError: "exceed 5 pages"},
 	}
 	for _, tc := range cases {
@@ -55,8 +55,8 @@ func TestDayStats(t *testing.T) {
 				}
 				for _, part := range []string{
 					"$since: Time!", "$after: String", "currentUser",
-					"merged: authoredMergeRequests(state: merged, mergedAfter: $since, first: 100, after: $after)",
-					"opened: authoredMergeRequests(createdAfter: $since) { count }",
+					"opened: authoredMergeRequests(createdAfter: $since, first: 100, after: $after)",
+					"merged: authoredMergeRequests(state: merged, mergedAfter: $since) { count }",
 					"pageInfo { hasNextPage endCursor }", "diffStatsSummary { additions deletions }",
 				} {
 					if !strings.Contains(req.Query, part) {
@@ -79,10 +79,10 @@ func TestDayStats(t *testing.T) {
 					return
 				}
 				if tc.empty {
-					fmt.Fprint(w, `{"data":{"currentUser":{"merged":{"count":0,"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[]},"opened":{"count":0}}}}`)
+					fmt.Fprint(w, `{"data":{"currentUser":{"opened":{"count":0,"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[]},"merged":{"count":0}}}}`)
 					return
 				}
-				fmt.Fprintf(w, `{"data":{"currentUser":{"merged":{"count":%d,"pageInfo":{"hasNextPage":%t,"endCursor":"%d"},"nodes":[{"diffStatsSummary":{"additions":%d,"deletions":%d}}]},"opened":{"count":9}}}}`,
+				fmt.Fprintf(w, `{"data":{"currentUser":{"opened":{"count":%d,"pageInfo":{"hasNextPage":%t,"endCursor":"%d"},"nodes":[{"diffStatsSummary":{"additions":%d,"deletions":%d}}]},"merged":{"count":9}}}}`,
 					tc.pages, page < tc.pages || tc.hasMore, page, 10*page, 4*page)
 			}))
 			defer srv.Close()
@@ -109,7 +109,7 @@ func TestDayStatsErrors(t *testing.T) {
 		{"GraphQL error", http.StatusOK, `{"errors":[{"message":"bad field"}]}`, "bad field"},
 		{"invalid JSON", http.StatusOK, "<html>", "decode GraphQL"},
 		{"missing user", http.StatusOK, `{"data":{"currentUser":null}}`, "incomplete GraphQL"},
-		{"missing cursor", http.StatusOK, `{"data":{"currentUser":{"merged":{"count":100,"pageInfo":{"hasNextPage":true},"nodes":[]},"opened":{"count":0}}}}`, "pagination cursor"},
+		{"missing cursor", http.StatusOK, `{"data":{"currentUser":{"opened":{"count":100,"pageInfo":{"hasNextPage":true},"nodes":[]},"merged":{"count":0}}}}`, "pagination cursor"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -131,11 +131,11 @@ func TestDayStatsErrors(t *testing.T) {
 
 func TestDayStatsNullDiffSummaryCountsZero(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"data":{"currentUser":{"merged":{"count":2,"pageInfo":{"hasNextPage":false},"nodes":[{"diffStatsSummary":null},{"diffStatsSummary":{"additions":5,"deletions":3}}]},"opened":{"count":1}}}}`)
+		fmt.Fprint(w, `{"data":{"currentUser":{"opened":{"count":2,"pageInfo":{"hasNextPage":false},"nodes":[{"diffStatsSummary":null},{"diffStatsSummary":{"additions":5,"deletions":3}}]},"merged":{"count":1}}}}`)
 	}))
 	defer srv.Close()
 	got, err := New(srv.URL, "token").DayStats(t.Context(), time.Now())
-	if want := (bio.DayStats{Merged: 2, Opened: 1, Added: 5, Deleted: 3}); err != nil || got != want {
+	if want := (bio.DayStats{Opened: 2, Merged: 1, Added: 5, Deleted: 3}); err != nil || got != want {
 		t.Fatalf("DayStats() = %+v, %v; want %+v", got, err, want)
 	}
 }
