@@ -176,7 +176,8 @@ when the idle branch wins and the idle text it picks uses a placeholder. When
 every placeholder in that text is `0`, the text renders empty, clearing the
 signature instead of showing `0 MRs · +0 −0`. The day starts at midnight in
 `timezone`, which also determines weekends. Line totals include generated
-files and lockfiles.
+files and lockfiles. Squash commits from your merge requests merged today are
+excluded from the line totals.
 
 | Placeholder | Meaning |
 | ----------- | ------- |
