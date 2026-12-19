@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -89,7 +91,8 @@ type commit struct {
 }
 
 // DayStats returns authored MR counts since the given time and line totals from
-// the user's single-parent commits pushed to any branch and committed in that window.
+// the user's single-parent commits pushed to any branch and committed in that
+// window, excluding squash commits from merge requests merged in the window.
 func (c *Client) DayStats(ctx context.Context, since time.Time) (bio.DayStats, error) {
 	counts, err := c.mrCounts(ctx, since)
 	if err != nil {
@@ -139,6 +142,11 @@ func (c *Client) addPushedLines(ctx context.Context, since time.Time, stats *bio
 	if err != nil {
 		return err
 	}
+	squashSHAs, err := c.squashCommits(ctx, since)
+	if err != nil {
+		return err
+	}
+	authors := slices.Sorted(maps.Keys(emails))
 	type authoredCommit struct {
 		date  time.Time
 		title string
@@ -146,19 +154,24 @@ func (c *Client) addPushedLines(ctx context.Context, since time.Time, stats *bio
 	seenIDs := make(map[string]bool)
 	seenAuthored := make(map[authoredCommit]bool)
 	for _, event := range events {
-		commits, err := c.pushCommits(ctx, event)
+		if seenIDs[event.PushData.CommitTo] {
+			continue
+		}
+		commits, err := c.pushCommits(ctx, event, since, authors)
 		if err != nil {
 			return err
 		}
 		for _, commit := range commits {
-			if len(commit.ParentIDs) != 1 || !emails[strings.ToLower(*commit.AuthorEmail)] || commit.CommittedDate.Before(since) {
+			seen := seenIDs[commit.ID]
+			seenIDs[commit.ID] = true
+			if seen || squashSHAs[commit.ID] || len(commit.ParentIDs) != 1 ||
+				!emails[strings.ToLower(*commit.AuthorEmail)] || commit.CommittedDate.Before(since) {
 				continue
 			}
 			authored := authoredCommit{date: commit.AuthoredDate.UTC(), title: *commit.Title}
-			if seenIDs[commit.ID] || seenAuthored[authored] {
+			if seenAuthored[authored] {
 				continue
 			}
-			seenIDs[commit.ID] = true
 			seenAuthored[authored] = true
 			stats.Added += *commit.Stats.Additions
 			stats.Deleted += *commit.Stats.Deletions
@@ -225,7 +238,13 @@ func (c *Client) pushEvents(ctx context.Context, since time.Time) ([]pushEvent, 
 			if event.CreatedAt.Before(since) {
 				return recent, nil
 			}
-			recent = append(recent, event)
+			hasCommits, err := event.hasBranchCommits()
+			if err != nil {
+				return nil, err
+			}
+			if hasCommits {
+				recent = append(recent, event)
+			}
 		}
 		if len(events) < pageSize {
 			return recent, nil
@@ -234,29 +253,35 @@ func (c *Client) pushEvents(ctx context.Context, since time.Time) ([]pushEvent, 
 	return nil, fmt.Errorf("gitlab: push events exceed %d pages", maxPages)
 }
 
-func (c *Client) pushCommits(ctx context.Context, event pushEvent) ([]commit, error) {
-	push := event.PushData
+func (e pushEvent) hasBranchCommits() (bool, error) {
+	push := e.PushData
 	if push == nil || push.CommitCount == nil || *push.CommitCount < 0 {
-		return nil, errors.New("gitlab: incomplete push data")
+		return false, errors.New("gitlab: incomplete push data")
 	}
 	if *push.CommitCount == 0 || push.RefType == "tag" {
-		return nil, nil
+		return false, nil
 	}
-	if push.RefType != "branch" || event.ProjectID <= 0 || push.CommitTo == "" {
-		return nil, errors.New("gitlab: incomplete branch push")
+	if push.RefType != "branch" || e.ProjectID <= 0 || push.CommitTo == "" {
+		return false, errors.New("gitlab: incomplete branch push")
 	}
+	return true, nil
+}
+
+func (c *Client) pushCommits(ctx context.Context, event pushEvent, since time.Time, authors []string) ([]commit, error) {
 	path := fmt.Sprintf("/api/v4/projects/%d/repository/commits", event.ProjectID)
 	params := url.Values{
-		"ref_name":   {push.CommitTo},
+		"ref_name":   {event.PushData.CommitTo},
+		"since":      {since.Format(time.RFC3339)},
 		"with_stats": {"true"},
-		"per_page":   {strconv.Itoa(min(*push.CommitCount, pageSize))},
 	}
 	var commits []commit
-	if err := c.get(ctx, path, params, &commits); err != nil {
-		return nil, err
-	}
-	if commits == nil {
-		return nil, fmt.Errorf("gitlab: incomplete %s response", path)
+	for _, email := range authors {
+		params.Set("author", email)
+		listed, err := getPages[commit](ctx, c, path, params)
+		if err != nil {
+			return nil, err
+		}
+		commits = append(commits, listed...)
 	}
 	for _, commit := range commits {
 		if commit.ID == "" || commit.ParentIDs == nil || commit.AuthorEmail == nil || commit.Title == nil ||
@@ -265,7 +290,59 @@ func (c *Client) pushCommits(ctx context.Context, event pushEvent) ([]commit, er
 			return nil, fmt.Errorf("gitlab: incomplete commit in %s response", path)
 		}
 	}
+	slices.SortStableFunc(commits, func(a, b commit) int {
+		return b.CommittedDate.Compare(a.CommittedDate)
+	})
 	return commits, nil
+}
+
+func (c *Client) squashCommits(ctx context.Context, since time.Time) (map[string]bool, error) {
+	type mergedMR struct {
+		MergedAt        time.Time `json:"merged_at"`
+		SquashCommitSHA string    `json:"squash_commit_sha"`
+	}
+	params := url.Values{
+		"scope":         {"created_by_me"},
+		"state":         {"merged"},
+		"updated_after": {since.Format(time.RFC3339)},
+	}
+	mrs, err := getPages[mergedMR](ctx, c, "/api/v4/merge_requests", params)
+	if err != nil {
+		return nil, err
+	}
+	shas := make(map[string]bool)
+	for _, mr := range mrs {
+		if mr.SquashCommitSHA == "" {
+			continue
+		}
+		if mr.MergedAt.IsZero() {
+			return nil, errors.New("gitlab: merged MR missing merged_at")
+		}
+		if !mr.MergedAt.Before(since) {
+			shas[mr.SquashCommitSHA] = true
+		}
+	}
+	return shas, nil
+}
+
+func getPages[T any](ctx context.Context, c *Client, path string, params url.Values) ([]T, error) {
+	params.Set("per_page", strconv.Itoa(pageSize))
+	var all []T
+	for page := 1; page <= maxPages; page++ {
+		params.Set("page", strconv.Itoa(page))
+		var items []T
+		if err := c.get(ctx, path, params, &items); err != nil {
+			return nil, err
+		}
+		if items == nil {
+			return nil, fmt.Errorf("gitlab: incomplete %s response", path)
+		}
+		all = append(all, items...)
+		if len(items) < pageSize {
+			return all, nil
+		}
+	}
+	return nil, fmt.Errorf("gitlab: %s results exceed %d pages", path, maxPages)
 }
 
 func (c *Client) get(ctx context.Context, path string, params url.Values, dst any) error {

@@ -404,7 +404,7 @@ func TestStatsReaderUsesGitLabToken(t *testing.T) {
 			fmt.Fprint(w, `{"data":{"currentUser":{"opened":{"count":2},"merged":{"count":0}}}}`)
 		case "/api/v4/user":
 			fmt.Fprint(w, `{"email":"user@example.com"}`)
-		case "/api/v4/user/emails", "/api/v4/events":
+		case "/api/v4/user/emails", "/api/v4/events", "/api/v4/merge_requests":
 			fmt.Fprint(w, `[]`)
 		default:
 			t.Errorf("unexpected request %s", r.URL.RequestURI())
