@@ -43,7 +43,8 @@ type Track struct {
 	Liked bool
 }
 
-// DayStats counts authored GitLab merge requests and lines changed today.
+// DayStats counts authored GitLab merge requests and line changes from the
+// user's single-parent commits pushed and committed today.
 type DayStats struct {
 	Merged, Opened, Added, Deleted int
 }

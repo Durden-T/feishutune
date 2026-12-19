@@ -399,7 +399,17 @@ func TestStatsReaderUsesGitLabToken(t *testing.T) {
 		if r.Header.Get("Authorization") != "Bearer token-from-env" {
 			t.Error("stats reader did not send the configured token")
 		}
-		fmt.Fprint(w, `{"data":{"currentUser":{"opened":{"count":2,"pageInfo":{"hasNextPage":false},"nodes":[]},"merged":{"count":0}}}}`)
+		switch r.URL.Path {
+		case "/api/graphql":
+			fmt.Fprint(w, `{"data":{"currentUser":{"opened":{"count":2},"merged":{"count":0}}}}`)
+		case "/api/v4/user":
+			fmt.Fprint(w, `{"email":"user@example.com"}`)
+		case "/api/v4/user/emails", "/api/v4/events":
+			fmt.Fprint(w, `[]`)
+		default:
+			t.Errorf("unexpected request %s", r.URL.RequestURI())
+			http.NotFound(w, r)
+		}
 	}))
 	defer srv.Close()
 	reader := statsReader(srv.URL)

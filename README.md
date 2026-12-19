@@ -182,8 +182,8 @@ files and lockfiles.
 | ----------- | ------- |
 | `{merged}`  | Merge requests you authored that were merged today |
 | `{opened}`  | Merge requests you opened today |
-| `{added}`   | Raw lines added by the merge requests you opened today, merged or not |
-| `{deleted}` | Raw lines deleted by those same merge requests |
+| `{added}`   | Raw lines added by your single-parent commits pushed to any branch and committed today |
+| `{deleted}` | Raw lines deleted by those same commits |
 
 Save a GitLab personal access token from stdin or set `GITLAB_TOKEN`.
 
